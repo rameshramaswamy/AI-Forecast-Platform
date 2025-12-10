@@ -1,0 +1,41 @@
+[tool.poetry]
+name = "niora-horizon-backend"
+version = "0.1.0"
+description = "Pharmaceutical Forecasting Engine"
+authors = ["Niora Systems <tech@niora.org>"]
+
+[tool.poetry.dependencies]
+python = "^3.10"
+fastapi = "^0.109.0"
+uvicorn = {extras = ["standard"], version = "^0.27.0"}
+sqlalchemy = "^2.0.25"
+alembic = "^1.13.1"
+pydantic = "^2.6.0"
+pydantic-settings = "^2.1.0"
+asyncpg = "^0.29.0"
+structlog = "^24.1.0"
+tenacity = "^8.2.3"
+python-multipart = "^0.0.9"
+# Optimization: Rate Limiting
+slowapi = "^0.1.9"
+aioboto3 = "^12.3.0"  # Async AWS SDK
+aiofiles = "^23.2.1"  # Async File I/O
+python-jose = {extras = ["cryptography"], version = "^3.3.0"}
+passlib = {extras = ["bcrypt"], version = "^1.7.4"}
+redis = "^5.0.1"
+python-multipart = "^0.0.9" # For OAuth2 form login
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0.0"
+pytest-asyncio = "^0.23.0"
+httpx = "^0.26.0"
+ruff = "^0.1.14"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+# Keep previous Ruff config here
+[tool.ruff]
+line-length = 88
+target-version = "py310"

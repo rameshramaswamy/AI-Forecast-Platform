@@ -1,0 +1,18 @@
+pandas==2.2.0
+numpy==1.26.0
+prophet==1.1.5
+sqlalchemy==2.0.25
+psycopg2-binary==2.9.9
+pydantic==2.6.0
+pydantic-settings==2.1.0
+structlog==24.1.0
+joblib==1.3.2           # Robust Parallelism
+mlflow==2.10.0          # Experiment Tracking
+tenacity==8.2.3         # Retry Logic
+statsmodels==0.14.1     # For Fallback Models
+statsforecast==1.7.3  # The Speed King
+scikit-learn==1.4.0   # For outlier detection
+neuralforecast==1.7.0  # PyTorch-based Deep Learning for Time Series
+pytorch-lightning==2.1.0
+torch==2.1.0
+# Ensure statsforecast is present from Stage 3

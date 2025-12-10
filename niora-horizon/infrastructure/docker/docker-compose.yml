@@ -1,0 +1,144 @@
+version: "3.8"
+
+services:
+  # --- Storage Layer (TimescaleDB) ---
+  db:
+    image: timescale/timescaledb:latest-pg14
+    environment:
+      POSTGRES_USER: niora_admin
+      POSTGRES_PASSWORD: secretpassword
+      POSTGRES_DB: niora_db
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U niora_admin"]
+      interval: 5s
+      retries: 5
+
+  # OPTIMIZATION: Connection Pooler
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    environment:
+      DB_USER: niora_admin
+      DB_PASSWORD: secretpassword
+      DB_HOST: db
+      DB_NAME: niora_db
+      AUTH_TYPE: md5
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 1000
+      DEFAULT_POOL_SIZE: 20
+    ports:
+      - "6432:6432"
+    depends_on:
+      - db
+
+  # --- Object Storage (MinIO) ---
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000" # API
+      - "9001:9001" # Console
+    volumes:
+      - minio_data:/data
+
+  # --- Create Default Bucket in MinIO ---
+  createbuckets:
+    image: minio/mc
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc alias set myminio http://minio:9000 minioadmin minioadmin;
+      /usr/bin/mc mb myminio/niora-raw-zone;
+      exit 0;
+      "
+
+  # --- Data Pipeline (Dagster) ---
+  dagster:
+    build:
+      context: ../../data-pipeline
+      dockerfile: Dockerfile
+    environment:
+      DAGSTER_POSTGRES_USER: niora_admin
+      DAGSTER_POSTGRES_PASSWORD: secretpassword
+      DAGSTER_POSTGRES_DB: niora_db
+    ports: ["3000:3000"]
+    depends_on:
+      - db
+      - minio
+    volumes:
+      - ../../data-pipeline:/opt/dagster/app # Hot reload code
+
+  # MLflow Tracking Server
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.10.0
+    command: mlflow server --backend-store-uri postgresql://niora_admin:secretpassword@db:5432/niora_db --default-artifact-root s3://niora-raw-zone/mlflow/ --host 0.0.0.0
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+    ports:
+      - "5000:5000"
+    depends_on:
+      - db
+      - minio
+
+  # STAGE 3: ML Inference Engine
+  ml-engine:
+    build:
+      context: ../../ml-engine
+    environment:
+      # Connect via PgBouncer (Optimization from Stage 2)
+      DATABASE_URL: postgresql://niora_admin:secretpassword@pgbouncer:6432/niora_db
+    depends_on:
+      - pgbouncer
+      - mlflow
+    # Don't restart automatically; it's a batch job.
+    # In Prod, this is run by Dagster/Cron.
+    restart: "no"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: redis-server --save 60 1 --loglevel warning
+    volumes:
+      - redis_data:/data
+
+  # --- API Layer ---
+  api:
+    build:
+      context: ../../backend
+    environment:
+      POSTGRES_SERVER: db
+      POSTGRES_USER: niora_admin
+      POSTGRES_PASSWORD: secretpassword
+      POSTGRES_DB: niora_db
+      S3_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+      S3_BUCKET_RAW: niora-raw-zone
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: "CHANGE_THIS_IN_PROD_TO_A_LONG_RANDOM_STRING"
+      ACCESS_TOKEN_EXPIRE_MINUTES: 60
+    ports: ["8000:8000"]
+    depends_on:
+      - db
+      - minio
+      - redis
+
+  optimization-engine:
+    build:
+      context: ../../optimization-engine
+    environment:
+      DATABASE_URL: postgresql://niora_admin:secretpassword@pgbouncer:6432/niora_db
+    depends_on:
+      - pgbouncer
+    restart: "no"
+
+volumes:
+  minio_data:
+  redis_data:
